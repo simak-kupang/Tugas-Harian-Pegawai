@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="id"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Tugas Harian Karyawan</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#0f6b63">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="claude:search" content="Aplikasi laporan tugas harian karyawan. Isi tanggal, lokasi, tugas, status, dan unggah bukti foto atau dokumen, lalu unduh sebagai PNG A4.">
+<style>
+:root{--bg:#eef3f2;--card:#fff;--ink:#14302e;--mut:#5a6f6d;--line:#c9d8d6;--acc:#0f6b63;--on:#fff;box-sizing:border-box;color-scheme:light;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0f1c1b;--card:#172826;--ink:#e6f0ee;--mut:#9bb2af;--line:#2d4744;--acc:#5cc9bd;--on:#08201d;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#0f1c1b;--card:#172826;--ink:#e6f0ee;--mut:#9bb2af;--line:#2d4744;--acc:#5cc9bd;--on:#08201d;color-scheme:dark}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 'Plus Jakarta Sans',system-ui,sans-serif}
+main{max-width:560px;margin:auto;padding:16px}h1{font-size:26px;font-weight:800;margin:4px 0 14px}h2{font-size:18px;margin:24px 0 8px}
+form,article{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px}
+label{display:block;font-weight:600;margin-bottom:10px}
+input,select,textarea,button{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px;width:100%}
+.row{display:flex;gap:8px}.row>*{flex:1;min-width:0}
+button{cursor:pointer;font-weight:600;width:auto}.main{background:var(--acc);color:var(--on);border-color:var(--acc);width:100%}
+canvas{display:block;width:100%;height:auto;background:#fff;border:1px dashed var(--mut);border-radius:8px;touch-action:none}
+:focus-visible{outline:3px solid var(--acc)}
+article{margin-bottom:10px;border-left:5px solid var(--acc);overflow-wrap:anywhere}article img{max-width:100%;max-height:200px;border-radius:8px;display:block;margin:8px 0}
+article button{margin:6px 6px 0 0;padding:6px 10px}.mut{color:var(--mut);margin:4px 0}
+</style></head><body><main>
+<h1>Tugas Harian Karyawan</h1>
+<details style="margin-bottom:12px"><summary>Kop laporan: nama dan logo perusahaan</summary>
+<label>Nama perusahaan<input id="pt" placeholder="Nama perusahaan"></label>
+<label>Alamat perusahaan<textarea id="alamat" rows="2"></textarea></label>
+<label>Logo (gambar)<input type="file" id="logo" accept="image/*"></label>
+<img id="logoview" alt="Logo perusahaan" style="max-height:60px" hidden>
+</details>
+<form id="f">
+<label>Nama karyawan<input name="nama" required></label>
+<div class="row"><label>Tanggal<input type="date" name="tgl" required></label><label>Status<select name="status"><option>Selesai</option><option>Proses</option><option>Tertunda</option></select></label></div>
+<label>Uraian tugas<textarea name="tugas" rows="3" required></textarea></label>
+<div class="row"><label>Jam mulai<input type="time" name="mulai"></label><label>Jam selesai<input type="time" name="selesai"></label></div>
+<label>Lokasi<input name="lokasi" placeholder="Ketik alamat atau pakai GPS"></label>
+<button type="button" id="gps">Ambil lokasi GPS</button>
+<p class="mut" id="gpsmsg" role="status"></p>
+<label>Bukti (bisa pilih beberapa sekaligus, maks. 4 foto)<input type="file" name="bukti" multiple accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.txt"></label>
+<label>Foto peta (opsional, tangkapan layar Google Maps)<input type="file" name="peta" accept="image/*"></label>
+<label>Tanda tangan karyawan<canvas id="ttd" width="600" height="200"></canvas></label>
+<button type="button" id="hapus-ttd">Ulangi tanda tangan</button>
+<label style="margin-top:10px">Nama atasan<input name="atasan"></label>
+<label>Tanda tangan atasan (opsional)<canvas id="ttdAtasan" width="600" height="200"></canvas></label>
+<button type="button" id="hapus-ttdAtasan" style="margin-bottom:10px">Ulangi tanda tangan</button>
+<button class="main">Unduh PNG A4</button>
+<p class="mut" id="msg" role="status"></p>
+</form>
+<p class="mut">Laporan tidak disimpan. Setelah PNG diunduh, isian dikosongkan.</p>
+</main>
+<script>
+const $=i=>document.getElementById(i),f=$('f');
+let dl=null,warned=false,busy=false;
+try{indexedDB.deleteDatabase('tugas-harian')}catch(e){}
+const pad=id=>{const c=$(id),g=c.getContext('2d');let on=false,ink=false;g.lineWidth=5;g.lineCap=g.lineJoin='round';g.strokeStyle=g.fillStyle='#000';
+ const at=e=>{const r=c.getBoundingClientRect();return[(e.clientX-r.left)*c.width/r.width,(e.clientY-r.top)*c.height/r.height]};
+ c.onpointerdown=e=>{e.preventDefault();on=true;c.setPointerCapture(e.pointerId);g.beginPath();g.moveTo(...at(e))};
+ c.onpointermove=e=>{if(on){g.lineTo(...at(e));g.stroke();ink=true}};
+ c.onpointerup=c.onpointercancel=()=>on=false;
+ c.onclick=e=>e.preventDefault();
+ const clear=()=>{g.clearRect(0,0,c.width,c.height);ink=false};$('hapus-'+id).onclick=clear;
+ return{clear,get:()=>ink?c:null}};
+const ttd=pad('ttd'),ttdA=pad('ttdAtasan');
+const today=()=>{const d=new Date();return new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10)};
+f.tgl.value=today();
+let kop={nama:'',alamat:'',logo:''};
+try{kop=JSON.parse(localStorage.getItem('kop'))||kop}catch(e){}
+const showKop=()=>{$('pt').value=kop.nama;$('alamat').value=kop.alamat||'';$('logoview').hidden=!kop.logo;if(kop.logo)$('logoview').src=kop.logo};
+const saveKop=()=>{try{localStorage.setItem('kop',JSON.stringify(kop))}catch(e){$('msg').textContent='Kop tidak bisa disimpan di perangkat ini.'}};
+$('pt').oninput=()=>{kop.nama=$('pt').value;saveKop()};
+$('alamat').oninput=()=>{kop.alamat=$('alamat').value;saveKop()};
+$('logo').onchange=async()=>{try{const b=await createImageBitmap($('logo').files[0]),s=Math.min(1,300/Math.max(b.width,b.height)),c=document.createElement('canvas');c.width=b.width*s;c.height=b.height*s;c.getContext('2d').drawImage(b,0,0,c.width,c.height);kop.logo=c.toDataURL('image/png');saveKop();showKop()}catch(e){$('msg').textContent='Logo tidak bisa dibaca. Pakai JPG atau PNG.'}};
+showKop();
+async function save(name,blob){
+ try{
+  if(dl){await dl.save({filename:name,data:blob});return true}
+  if(!window.claude){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();return true}
+  $('msg').textContent='Unduhan belum tersedia di tampilan ini. Isian tidak dihapus.';
+ }catch(e){$('msg').textContent='PNG tidak jadi diunduh. Isian tidak dihapus.'}
+ return false;
+}
+const img=src=>new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=no;i.src=src});
+async function png(x){
+ const c=document.createElement('canvas');c.width=1240;c.height=1754;
+ const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,1240,1754);g.fillStyle='#000';g.textBaseline='top';
+ const font=(n,w)=>g.font=(w||400)+' '+n+'px sans-serif';
+ const lines=(t,max)=>{const out=[];for(const par of String(t).split('\n')){let l='';for(const ch of par){if(g.measureText(l+ch).width>max){const i=l.lastIndexOf(' ');out.push(i>0?l.slice(0,i):l);l=i>0?l.slice(i+1):''}l+=ch}out.push(l)}return out};
+ const fit=async(src,X,Y,W,H)=>{const b=await createImageBitmap(src),s=Math.min(W/b.width,H/b.height);g.drawImage(b,X+(W-b.width*s)/2,Y+(H-b.height*s)/2,b.width*s,b.height*s)};
+ // Kop: logo di kiri, nama dan alamat di tengah, sejajar vertikal dengan logo
+ if(kop.logo)await fit(await img(kop.logo),80,55,150,150);
+ const cx=kop.logo?705:620,mw=kop.logo?890:1080,nama=(kop.nama||'Nama Perusahaan').toUpperCase();
+ let n=46;font(n,800);while(n>26&&g.measureText(nama).width>mw)font(--n,800);
+ font(25);const al=kop.alamat?lines(kop.alamat,mw).slice(0,3):[];
+ let y=130-(n+(al.length?14+al.length*33:0))/2;
+ g.textAlign='center';font(n,800);g.fillText(nama,cx,y,mw);y+=n+14;font(25);al.forEach((t,i)=>g.fillText(t,cx,y+i*33));
+ g.fillRect(80,230,1080,6);g.fillRect(80,241,1080,2);
+ font(34,800);g.fillText('LAPORAN TUGAS HARIAN',620,280);g.textAlign='left';
+ y=355;let cut=false;
+ const tgl=new Date(x.tgl+'T00:00').toLocaleDateString('id-ID',{day:'numeric',month:'long',year:'numeric'});
+ const rows=[['Nama',x.nama,2],['Tanggal',tgl,1],['Jam',(x.mulai||'-')+' s.d. '+(x.selesai||'-'),1],['Status',x.status,1],['Lokasi',x.lokasi||'-',3],['Uraian tugas',x.tugas,12]];
+ const foto=x.files.filter(a=>a.type.startsWith('image/')),dok=x.files.filter(a=>!a.type.startsWith('image/'));
+ if(dok.length)rows.push(['Dokumen bukti',dok.map(a=>a.name).join('\n'),4]);
+ for(const [k,v,max] of rows){font(28,800);g.fillText(k,80,y);font(28);const all=lines(v,790);if(all.length>max)cut=true;
+  all.slice(0,max).forEach((t,i)=>g.fillText(t+(i===max-1&&all.length>max?'…':''),370,y+i*38));y+=Math.min(all.length,max)*38+14}
+ const pics=foto.map((a,i)=>['Foto bukti'+(foto.length>1?' '+(i+1):''),a]);if(x.peta&&x.peta.size)pics.push(['Peta lokasi',x.peta]);
+ const cols=pics.length>1?2:1,w=cols>1?525:1080,h=(1480-y)/Math.ceil(pics.length/cols);
+ for(let i=0;i<pics.length;i++){const X=80+(i%cols)*555,Y=y+Math.floor(i/cols)*h;font(24,800);g.fillText(pics[i][0],X,Y+8);await fit(pics[i][1],X,Y+42,w,h-48)}
+ for(const [judul,siapa,sig,X] of [['Karyawan,',x.nama,ttd.get(),80],['Atasan,',x.atasan,ttdA.get(),820]]){
+  g.textAlign='center';font(26);g.fillText(judul,X+160,1505);if(sig)await fit(sig,X,1540,320,130);g.fillRect(X,1672,320,2);font(26,800);g.fillText(siapa||'',X+160,1684,320)}
+ const blob=await new Promise(ok=>c.toBlob(ok,'image/png'));
+ return{blob,cut};
+}
+f.onsubmit=async e=>{
+ e.preventDefault();if(busy)return;
+ if(!ttd.get()&&!warned){warned=true;$('msg').textContent='Tanda tangan karyawan masih kosong. Tekan sekali lagi untuk tetap mengunduh.';return}
+ const x=Object.fromEntries(new FormData(f));x.files=[...f.bukti.files];
+ if(x.files.filter(a=>a.type.startsWith('image/')).length>4){$('msg').textContent='Maksimal 4 foto bukti. Pilih ulang fotonya.';return}x.peta=f.peta.files[0];
+ busy=true;$('msg').textContent='Membuat PNG…';
+ try{
+  const {blob,cut}=await png(x);
+  if(await save('laporan-'+x.tgl+'-'+Date.now()+'.png',blob)){
+   f.reset();ttd.clear();ttdA.clear();f.tgl.value=today();$('gpsmsg').textContent='';warned=false;
+   $('msg').textContent=cut?'PNG diunduh, tetapi sebagian teks panjang terpotong.':'PNG diunduh. Isian sudah dikosongkan.';
+  }
+ }catch(err){$('msg').textContent='PNG gagal dibuat. Periksa foto yang dipilih, lalu coba lagi.'}
+ busy=false;
+};
+$('gps').onclick=()=>{
+ const m=$('gpsmsg'),fail=()=>m.textContent='GPS tidak bisa diakses di sini. Ketik lokasinya secara manual.';
+ if(!navigator.geolocation)return fail();
+ m.textContent='Mencari lokasi…';
+ navigator.geolocation.getCurrentPosition(p=>{f.lokasi.value=p.coords.latitude.toFixed(6)+', '+p.coords.longitude.toFixed(6);m.textContent='Koordinat terisi.'},fail,{enableHighAccuracy:true,timeout:10000});
+};
+if(window.claude&&claude.use)claude.use('downloads').then(d=>dl=d);
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
+</script></body></html>
